@@ -4,7 +4,7 @@ Donate link: http://web-dorado.com/products/wordpress-photo-gallery-plugin.html
 Tags: gallery, galleries, photo , photo gallery , image gallery, video gallery, wordpress gallery plugin, images gallery, album , photo albums, Simple gallery, best gallery plugin , free photo gallery, wp gallery, wordpress gallery, website gallery, gallery shortcode, best gallery, picture, pictures, gallery slider, photo album, image, photogallery, widget gallery, images, photos,  gallery lightbox, photoset, wordpress photo gallery plugin, wp gallery plugins, responsive wordpress photo gallery, media, image album, filterable gallery, banner rotator, fullscreen gallery, Fotogalerie, Galleria, galerie, galeri
 Requires at least: 3.0
 Tested up to: 3.8
-Stable tag: 1.0.7
+Stable tag: 1.0.8
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -45,7 +45,7 @@ Photo Gallery product in addition to the main plugin includes 4 specific widgets
 *   Multiple views to choose from:  Masonry, Thumbnails, Image Browser, Slideshow and Blog Style for galleries and Compact Album, Extended Album views for albums   
 *   Supports the following types of image files:  JPG, JPEG, PNG and GIF   
 *   Editable themes for changing different features, colors and dimensions   
-*   unlimited quantity of photos    
+*   Unlimited quantity of photos    
 *   Possibility of adding unlimited quantity of galleries/albums   
 *   Detailed three-column visual shortcode for adding created gallery/galleries and album/albums into the posts and pages.    
 *   Detailed  (Extended) album and compact album view  
@@ -58,11 +58,11 @@ Photo Gallery product in addition to the main plugin includes 4 specific widgets
 *   Possibility of adding Watermarks/Advertisements for each individual image  
 *   Direct Image download and original image display capabilities   
 *   Commenting possibility with Captcha protection possibility (commercial version)  
-*   Comment-managing possibility  to avoid spamming (Unpublish/Delete) (commercial version)  
+*   Comment-managing possibility to avoid spamming (Unpublish/Delete) (commercial version)  
 *   Social sharing possibility (Facebook, Google+, Twitter) (commercial version)  
 *   Dynamic Photo Gallery Tag Cloud widget  with image tag cloud and text tag cloud options(commercial version)  
 *   WordPress Tag cloud hosted widget  
-*   Photo Gallery Slideshow widget with 5 special effects (15 effects with commercial version)  
+*   Photo Gallery Slideshow widget (15 effects with commercial version)  
 *   Photo Gallery Widget for displaying albums and galleries as widgets
 ### Supported languages 
 
