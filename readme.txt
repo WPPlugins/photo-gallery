@@ -4,7 +4,7 @@ Donate link: http://web-dorado.com/products/wordpress-photo-gallery-plugin.html
 Tags: photo, photo gallery, image gallery, video gallery, gallery, galleries,  wordpress gallery plugin, images gallery, album, photo albums, simple gallery, best gallery plugin, free photo gallery, wp gallery, wordpress gallery, website gallery, gallery shortcode, best gallery, picture, pictures, gallery slider, photo album, photogallery, widget gallery, image, images, photos,  gallery lightbox, photoset, wordpress photo gallery plugin, wp gallery plugins, responsive wordpress photo gallery, media, image album, filterable gallery, banner rotator, fullscreen gallery, fotogalerie, galleria, galerie, galeri 
 Requires at least: 3.0
 Tested up to: 4.0
-Stable tag: 1.2.5
+Stable tag: 1.2.6
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -77,6 +77,8 @@ Photo Gallery product in addition to the main plugin includes 4 specific widgets
 *   Resizing possibility after adding the images   
 *   Possibility to display Search Box on the gallery page for the search based on titles   
 *   Possibility to display the number of images in the lighbox  
+*   Redirection option upon clicking image thumbnail  
+*   Option of displaying the image information in full-width mode  
 
 Upgrade to [WordPress Photo Gallery Pro](http://web-dorado.com/products/wordpress-photo-gallery-plugin.html) to add features:
 
@@ -176,6 +178,12 @@ If any problem occurs, please contact us at  [info@web-dorado.com](mailto:info@w
 6.  Photo Gallery - Edit Watermark   
 
 == Changelog ==
+
+= 1.2.6 =
+bug in new image save fixed
+
+= 1.2.5 =
+wrap around in lightbox
 
 = 1.2.4 =
 pagination input
@@ -296,7 +304,6 @@ change shortcodes
 
   
 ==Wordpress Photo Gallery Step by step guide==    
-Step by step guide  
   
 = Step 1: Installing the Gallery =   
 1.1 Minimum requirements.  
