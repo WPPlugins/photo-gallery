@@ -4,7 +4,7 @@ Donate link: http://web-dorado.com/products/wordpress-photo-gallery-plugin.html
 Tags: photo, photo gallery, image gallery, video gallery, gallery, galleries,  wordpress gallery plugin, images gallery, album, photo albums, simple gallery, best gallery plugin, free photo gallery, wp gallery, wordpress gallery, website gallery, gallery shortcode, best gallery, picture, pictures, gallery slider, photo album, photogallery, widget gallery, image, images, photos,  gallery lightbox, photoset, wordpress photo gallery plugin, wp gallery plugins, responsive wordpress photo gallery, media, image album, filterable gallery, banner rotator, fullscreen gallery, fotogalerie, galleria, galerie, galeri 
 Requires at least: 3.0 
 Tested up to: 4.1 
-Stable tag: 1.2.7 
+Stable tag: 1.2.8 
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -161,14 +161,13 @@ Vietnamese (vi)
 After downloading the ZIP file,  
 
 1. Log in to the administrator panel.   
-1. Go to Plugins Add > New > Upload.     
-1. Click `Choose file` (`Browse`) and select the downloaded zip file of the gallery.     
+2. Go to Plugins Add > New > Upload.     
+3. Click `Choose file` (`Browse`) and select the downloaded zip file of the gallery.     
 *For Mac Users*     
 *Go to your Downloads folder and locate the folder with the gallery plugin. Right-click on the folder and select Compress. Now you have a newly created .zip file which can be installed as described here.*     
-1. Click `Install Now` button.     
-1. Click `Activate Plugin` button for activating the gallery plugin.    
-
-If any problem occurs, please contact us at  [info@web-dorado.com](mailto:info@web-dorado.com).
+4. Click `Install Now` button.     
+5. Click `Activate Plugin` button for activating the gallery plugin.    
+6. If the installation does not succeed, please contact us at [info@web-dorado.com](mailto:info@web-dorado.com).
 
 == Screenshots ==
 1.  Photo Gallery - Popup View   
@@ -179,6 +178,8 @@ If any problem occurs, please contact us at  [info@web-dorado.com](mailto:info@w
 6.  Photo Gallery - Edit Watermark   
 
 == Changelog ==
+= 1.2.8 =
+security issue fixed
 
 = 1.2.7 =
 masonry album view type   
