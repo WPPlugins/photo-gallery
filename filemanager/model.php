@@ -1,280 +1,318 @@
 <?php
 /**
- * Author: Rob
- * Date: 6/24/13
- * Time: 11:31 AM
+ * Class FilemanagerModel
  */
-
-$p_dir;
-$s_order;
-
 class FilemanagerModel {
-    ////////////////////////////////////////////////////////////////////////////////////////
-    // Events                                                                             //
-    ////////////////////////////////////////////////////////////////////////////////////////
-    ////////////////////////////////////////////////////////////////////////////////////////
-    // Constants                                                                          //
-    ////////////////////////////////////////////////////////////////////////////////////////
-    ////////////////////////////////////////////////////////////////////////////////////////
-    // Variables                                                                          //
-    ////////////////////////////////////////////////////////////////////////////////////////
-    private $controller;
 
+	private $controller;
 
-    ////////////////////////////////////////////////////////////////////////////////////////
-    // Constructor & Destructor                                                           //
-    ////////////////////////////////////////////////////////////////////////////////////////
-    public function __construct($controller) {
-      $this->controller = $controller;
+	public function __construct($controller) {
+		$this->controller = $controller;
+	}
+
+	public function get_path_components( $dir = '' ) {
+		$dir_names = explode('/', $dir);
+		$path = '';
+
+		$components = array();
+		$component = array();
+
+		$component['name'] = BWG()->upload_dir;
+		$component['path'] = $path;
+		$components[] = $component;
+
+		for ( $i = 0; $i < count($dir_names); $i++ ) {
+			$dir_name = $dir_names[$i];
+			if ( $dir_name == '' ) {
+				continue;
+			}
+			$path .= ( ($path == '') ? $dir_name : '/' . $dir_name );
+			$component = array();
+			$component['name'] = $dir_name;
+			$component['path'] = $path;
+			$components[] = $component;
+		}
+		return $components;
+	}
+
+  /**
+   * Get file lists.
+   *
+   * @param array $params
+   * @return array
+   */
+	public function get_file_lists( $params = array() ) {
+		global $wpdb;
+		$results = array();
+		$results['num_rows'] = 0;
+		$results['files'] = array();
+		$dir = $params['dir'];
+		$orderby = $params['orderby'];
+		$order = $params['order'];
+		if ( $orderby != 'size' && $orderby != 'name' ) {
+		  $orderby = '`date_modified`';
+		}
+		if ( $order != 'asc' ) {
+		  $order = 'DESC';
+		}
+		$search = $params['search'];
+		$page_num = $params['page_num'];
+		$page_per = $params['page_per'];
+
+		$query = ' SELECT * FROM `' . $wpdb->prefix . 'bwg_file_paths`';
+		$query .= ' WHERE `path` = "%s"';
+		$prepareArgs = array($dir);
+
+		if ( !current_user_can('manage_options') && BWG()->options->image_role ) {
+		  $query .= " AND `author`= %d";
+		  $prepareArgs[] = get_current_user_id();
+		}
+		if ( $search ) {
+			$query .= ' AND ((filename LIKE %s) OR (alt LIKE %s)) ';
+			$prepareArgs[] = "%" . $search . "%";
+			$prepareArgs[] = "%" . $search . "%";
+		}
+		if ( $orderby == 'size') {
+			$orderby = 'CAST('. $orderby .' AS unsigned)';
+		}
+		
+		$query .= ' ORDER BY `is_dir` DESC, '. $orderby . ' ' . $order;
+    // Get total num rows.
+    $results['page_per'] = $page_per;
+    $results['num_rows'] = $wpdb->get_var( $wpdb->prepare(str_replace('SELECT *', 'SELECT COUNT(*)', $query), $prepareArgs) );
+    $page_mix = $page_num * $page_per;
+    $query .= ' LIMIT %d, %d';
+    $prepareArgs[] = $page_mix;
+    $prepareArgs[] = $page_per;
+    $prepared_query = $wpdb->prepare($query, $prepareArgs);
+    $items = $wpdb->get_results($prepared_query, 'ARRAY_A');
+    if ( empty($items) && empty($search) ) {
+      $params['dir'] = BWG()->upload_dir . $dir;
+      $params['path'] = $dir;
+      $this->files_parsing_db( $params );
+      $items = $wpdb->get_results($prepared_query, 'ARRAY_A');
+      $results['num_rows'] = $wpdb->get_var( str_replace('SELECT *', 'SELECT COUNT(*)', $prepared_query));
     }
-
-
-    ////////////////////////////////////////////////////////////////////////////////////////
-    // Public Methods                                                                     //
-    ////////////////////////////////////////////////////////////////////////////////////////
-    public function get_file_manager_data() {
-      $session_data = array();
-      $session_data['sort_by'] = $this->get_from_session('sort_by', 'name');
-      $session_data['sort_order'] = $this->get_from_session('sort_order', 'asc');
-      $session_data['items_view'] = $this->get_from_session('items_view', 'thumbs');
-      $session_data['clipboard_task'] = $this->get_from_session('clipboard_task', '');
-      $session_data['clipboard_files'] = $this->get_from_session('clipboard_files', '');
-      $session_data['clipboard_src'] = $this->get_from_session('clipboard_src', '');
-      $session_data['clipboard_dest'] = $this->get_from_session('clipboard_dest', '');
-
-      $data = array();
-      $data['session_data'] = $session_data;
-      $data['path_components'] = $this->get_path_components();
-      $data['dir'] = (isset($_REQUEST['dir']) ? esc_html($_REQUEST['dir']) : '');
-      $data['files'] = $this->get_files($session_data['sort_by'], $session_data['sort_order']);
-      $data['media_library_files'] = ($this->controller->get_options_data()->enable_ML_import ? $this->get_media_library_files($session_data['sort_by'], $session_data['sort_order']) : array());
-      $data['extensions'] = (isset($_REQUEST['extensions']) ? esc_html($_REQUEST['extensions']) : '');
-      $data['callback'] = (isset($_REQUEST['callback']) ? esc_html($_REQUEST['callback']) : '');
-
-      return $data;
-    }
-
-
-    ////////////////////////////////////////////////////////////////////////////////////////
-    // Getters & Setters                                                                  //
-    ////////////////////////////////////////////////////////////////////////////////////////
-    ////////////////////////////////////////////////////////////////////////////////////////
-    // Private Methods                                                                    //
-    ////////////////////////////////////////////////////////////////////////////////////////
-    private function get_from_session($key, $default) {
-      // if (isset($_SESSION[$key])) {
-      // if (isset($_REQUEST[$key])) {
-        if (isset($_REQUEST[$key])) {
-          // $_SESSION[$key] = $_REQUEST[$key];
-          $_REQUEST[$key] = stripslashes($_REQUEST[$key]);
+    if ( !empty($items) ) {
+      foreach( $items as $item ) {
+        $thumb = BWG()->plugin_url . $item['thumb'];
+        if ( $item['is_dir'] == 0 ) {
+          $thumb = $this->controller->get_uploads_url() .''. $item['path'] .''. $item['thumb'];
         }
-        else {
-          // $_SESSION[$key] = $default;
-          $_REQUEST[$key] = stripslashes($default);
-        }
-        // return $_SESSION[$key];
-        return stripslashes($_REQUEST[$key]);
-      // }
-      // return '';
-    }
-
-    public function get_path_components() {
-      $dir_names = explode('/', (isset($_REQUEST['dir']) ? $_REQUEST['dir'] : ''));
-      $path = '';
-
-      $components = array();
-      $component = array();
-      global $WD_BWG_UPLOAD_DIR;
-      $component['name'] = $WD_BWG_UPLOAD_DIR;
-      $component['path'] = $path;
-      $components[] = $component;
-      for ($i = 0; $i < count($dir_names); $i++) {
-        $dir_name = $dir_names[$i];
-        if ($dir_name == '') {
-            continue;
-        }
-        $path .= (($path == '') ? $dir_name : '/' . $dir_name);
-        $component = array();
-        $component['name'] = $dir_name;
-        $component['path'] = $path;
-        $components[] = $component;
+        $item['thumb'] = $thumb;
+        $results['files'][] = $item;
       }
-      return $components;
     }
+    return $results;
+	}
 
-    function get_files($sort_by, $sort_order) {
-      $icons_dir_path = WD_BWG_DIR . '/filemanager/images/file_icons';
-      $icons_dir_url = WD_BWG_URL . '/filemanager/images/file_icons';
-      $valid_types = explode(',', isset($_REQUEST['extensions']) ? strtolower(esc_html($_REQUEST['extensions'])) : '*');
-      $parent_dir = $this->controller->get_uploads_dir() . (isset($_REQUEST['dir']) ? '/' . esc_html($_REQUEST['dir']) : '');
-      $parent_dir_url = $this->controller->get_uploads_url() . (isset($_REQUEST['dir']) ? '/' . esc_html($_REQUEST['dir']) : '');
+  /**
+   * Is img.
+   * @param $file_type
+   *
+   * @return bool
+   */
+	private function is_img($file_type) {
+		switch ($file_type) {
+			case 'jpg':
+			case 'jpeg':
+			case 'png':
+			case 'bmp':
+			case 'gif':
+			case 'svg':
+				return true;
+			break;
+		}
+		return false;
+	}
 
+  /**
+   * Get dir contents.
+   *
+   * @param        $dir
+   * @param string $filter
+   * @param array  $results
+   *
+   * @return array
+   */
+	function get_dir_contents( $dir, $filter = '', &$results = array() ) {
+		$files = scandir($dir);
+		if ( !empty($files) ) {
+			foreach ( $files as $key => $value ) {
+				if ( in_array($value, array('.','..','thumb','.original') ) ) continue;
+				$path = realpath($dir.DIRECTORY_SEPARATOR.$value);
+				if ( !is_dir($path) ) {
+					if ( empty($filter) || preg_match($filter, $path) ) {
+						$results[] = $path;
+					}
+				} else {
+					$results[] = $path;
+					// is recursive
+					// $this->get_dir_contents($path, $filter, $results);
+				}
+			}
+		}
+		return $results;
+	}
 
-      $file_names = $this->get_sorted_file_names($parent_dir, $sort_by, $sort_order);
+  /**
+   * Get all files.
+   *
+   * @param array $params
+   *
+   * @return array
+   */
+	function get_all_files( $params = array() ) {
+		global $wpdb;
+		$dir = $params['dir'];
+		$search = $params['search'];
+		$orderby = $params['orderby'];
+		$order = $params['order'];
+		if ( $orderby != 'size' && $orderby != 'name' ) {
+		  $orderby = '`date_modified`';
+		}
+		if ( $order != 'asc' ) {
+		  $order = 'DESC';
+		}
 
-      $dirs = array();
-      $files = array();
-      foreach ($file_names as $file_name) {
-        if (($file_name == '.') || ($file_name == '..') || ($file_name == 'thumb') || ($file_name == '.original')) {
-          continue;
-        }
-        if (is_dir($parent_dir . '/' . $file_name) == TRUE) {
-          $file = array();
-          $file['is_dir'] = TRUE;
-          $file['name'] = $file_name;
-          $file['filename'] = $file_name;
-          $file['type'] = '';
-          $file['thumb'] = $icons_dir_url . '/dir.png';
-          $file['icon'] = $icons_dir_url . '/dir.png';
-          $file['size'] = '';
-          $file['date_modified'] = '';
-          $file['resolution'] = '';
+		$query = ' SELECT * FROM `' . $wpdb->prefix . 'bwg_file_paths`';
+		$query .= ' WHERE `path` = "%s"';
+		$prepareArgs = array($dir);
+		if ( !current_user_can('manage_options') && BWG()->options->image_role ) {
+		  $query .= " AND `author`= %d";
+		  $prepareArgs[] = get_current_user_id();
+		}
+			 if ( $search ) {
+		  $query .= ' AND ((filename LIKE %s) OR (alt LIKE %s)) ';
+		  $prepareArgs[] = "%" . $search . "%";
+		  $prepareArgs[] = "%" . $search . "%";
+		}
+
+		$query .= ' ORDER BY `is_dir` DESC, ' . $orderby . ' ' . $order;
+		$items = $wpdb->get_results($wpdb->prepare($query, $prepareArgs), 'ARRAY_A');
+		$results = array();
+		if ( !empty($items) ) {
+		  foreach( $items as $item ) {
+			$thumb = BWG()->plugin_url . $item['thumb'];
+			if ( $item['is_dir'] == 0 ) {
+			  $thumb = $this->controller->get_uploads_url() .''. $item['path'] .''. $item['thumb'];
+			}
+			$item['thumb'] = $thumb;
+			$results[] = $item;
+		  }
+		}
+		return $results;
+	}
+
+  /**
+   * Files parsing db.
+   *
+   * @param array $params
+   */
+  function files_parsing_db( $params = array() ) {
+    global $wpdb;
+    $dir = $params['dir'];
+    $path = $params['path'];
+    $valid_types = $params['valid_types'];
+    $truncate = !empty($params['truncate']) ? TRUE : FALSE;
+    $dir = str_replace('/', DIRECTORY_SEPARATOR, $dir);
+    $data = array();
+    $dirs = array();
+    $files = array();
+    $items = $this->get_dir_contents($dir);
+    if ( !empty($items) ) {
+      foreach ( $items as $item ) {
+        $value = str_replace($dir, '', $item);
+        $value = explode(DIRECTORY_SEPARATOR, $value);
+        $name = end($value);
+        $author = $wpdb->get_var($wpdb->prepare("SELECT `author` FROM `" . $wpdb->prefix . "bwg_file_paths` WHERE `name` = '%s'", $name));
+        $file = array();
+        $file['path'] = $path;
+        $file['name'] = $name;
+        $file['author'] = !empty($author) ? $author : 1;
+        if ( is_dir($item) == TRUE ) {
+          $file['is_dir'] = 1;
+          $file['filename'] = str_replace("_", " ", $name);
+          $file['alt'] = str_replace("_", " ", $name);
+          $file['thumb'] = '/filemanager/images/dir.png';
           $dirs[] = $file;
         }
         else {
-          $file = array();
-          $file['is_dir'] = FALSE;
-          $file['name'] = $file_name;
-          $file['filename'] = substr($file_name, 0, strrpos($file_name, '.'));
-          $file_extension = explode('.', $file_name);
+          $file['is_dir'] = 0;
+          $filename = substr($name, 0, strrpos($name, '.'));
+          $file['filename'] = str_replace("_", " ", $filename);
+          $file_extension = explode('.', $name);
           $file['type'] = strtolower(end($file_extension));
-          $icon = $icons_dir_url . '/' . $file['type'] . '.png';
-          if (file_exists($icons_dir_path . '/' . $file['type'] . '.png') == FALSE) {
-            $icon = $icons_dir_url . '/' . '_blank.png';
-          }
-          $file['thumb'] = $this->is_img($file['type']) ? $parent_dir_url . '/thumb/' . $file_name : $icon;
-          $file['icon'] = $icon;
-          if (($valid_types[0] != '*') && (in_array($file['type'], $valid_types) == FALSE)) {
+          $file['thumb'] = 'thumb/' . $name;
+          if ( ($valid_types[0] != '*') && (in_array($file['type'], $valid_types) == FALSE) ) {
             continue;
           }
-          $file_size_kb = (int)(filesize($parent_dir . '/' . $file_name) / 1024);
-          // $file_size_mb = (int)($file_size_kb / 1024);
-          // $file['size'] = $file_size_kb < 1024 ? (string)$file_size_kb . 'KB' : (string)$file_size_mb . 'MB';
+          $file_size_kb = (int) (filesize($item) / 1024);
           $file['size'] = $file_size_kb . ' KB';
-          $file['date_modified'] = date('d F Y, H:i', filemtime($parent_dir . '/' . $file_name));
-          $image_info = getimagesize(htmlspecialchars_decode($parent_dir . '/' . $file_name, ENT_COMPAT | ENT_QUOTES));
-          $file['resolution'] = $this->is_img($file['type']) ? $image_info[0]  . ' x ' . $image_info[1] . ' px' : '';
+          $image_info = getimagesize(htmlspecialchars_decode($item, ENT_COMPAT | ENT_QUOTES));
+          if ($this->is_img($file['type'])) {
+            if ($file['type'] === 'svg') {
+              $file_size_array = WDWLibrary::get_svg_size(BWG()->upload_url . $file['path'] . $file['name']);
+              if( !empty($file_size_array['width']) && !empty($file_size_array['height']) ) {
+                $file['resolution'] = $file_size_array['width'] . " x " . $file_size_array['height'] . " px ";
+                $file['resolution_thumb'] = $file_size_array['width'] . "x" . $file_size_array['height'];
+              } else {
+                $file['resolution'] = WDWLibrary::get('upload_img_width') . " x " . WDWLibrary::get('upload_img_height') . " px ";
+                $file['resolution_thumb'] = WDWLibrary::get('upload_thumb_width') . "x" . WDWLibrary::get('upload_thumb_height');
+              }
+            } else {
+              $file['resolution'] = $image_info[0] . ' x ' . $image_info[1] . ' px';
+              $file['resolution_thumb'] = WDWLibrary::get_thumb_size("/" . $file['thumb']);
+            }
+          } else {
+            $file['resolution'] = '';
+            $file['resolution_thumb'] = '';
+          }
+          $exif = WDWLibrary::read_image_metadata($dir . '/.original/' . $name);
+          $file['alt'] = BWG()->options->read_metadata && $exif['title'] ? $exif['title'] : str_replace("_", " ", $filename);
+          $file['credit'] = !empty($exif['credit']) ? $exif['credit'] : '';
+          $file['aperture'] = !empty($exif['aperture']) ? $exif['aperture'] : '';
+          $file['camera'] = !empty($exif['camera']) ? $exif['camera'] : '';
+          $file['caption'] = !empty($exif['caption']) ? $exif['caption'] : '';
+          $file['iso'] = !empty($exif['iso']) ? $exif['iso'] : '';
+          $file['orientation'] = !empty($exif['orientation']) ? $exif['orientation'] : '';
+          $file['copyright'] = !empty($exif['copyright']) ? $exif['copyright'] : '';
+          $file['tags'] = !empty($exif['tags']) ? $exif['tags'] : '';
+          $file['date_modified'] = date("Y-m-d H:i:s", filemtime($item));
           $files[] = $file;
         }
+
+      }
+      $data = array_merge($dirs, $files);
+      $insert = 0;
+      $tbl = $wpdb->prefix . 'bwg_file_paths';
+      if ( !empty($params['refresh']) ) {
+        $wpdb->delete($tbl, array( 'path' => $path ), array( '%s' ));
+      }
+      foreach ( $data as $val ) {
+        $insert = $wpdb->insert($tbl, $val);
       }
 
-      $result = $sort_order == 'asc' ? array_merge($dirs, $files) : array_merge($files, $dirs);
-      return $result;
+      return $insert;
     }
-    
-    function get_media_library_files($sort_by, $sort_order) {
-      $icons_dir_path = WD_BWG_DIR . '/filemanager/images/file_icons';
-      $icons_dir_url = WD_BWG_URL . '/filemanager/images/file_icons';
-      $valid_types = explode(',', isset($_REQUEST['extensions']) ? strtolower(esc_html($_REQUEST['extensions'])) : '*');
-      $upload_dir = wp_upload_dir();
-      $parent_dir = $upload_dir['basedir'];
-      $parent_dir_url = $upload_dir['baseurl'];
+  }
 
-      $query_images_args = array(
-          'post_type' => 'attachment', 'post_mime_type' =>'image', 'post_status' => 'inherit', 'posts_per_page' => -1,
-      );
+  /**
+   * Set the passed value to the REQUEST to make it possible to get from other page.
+   *
+   * @param $key
+   * @param $default
+   *
+   * @return mixed
+   */
+  public function get_from_session( $key, $default ) {
+    // Sanitize the get value.
+    $value = WDWLibrary::get($key, $default, 'sanitize_text_field', 'REQUEST');
 
-      $query_images = new WP_Query( $query_images_args );
+    // Set the REQUEST value to make it possible to get from other page.
+    $_REQUEST[$key] = $value;
 
-      $files = array();
-      $upload_dir = wp_upload_dir();
-
-      foreach ($query_images->posts as $image) {
-        $file_meta = wp_get_attachment_metadata($image->ID);
-        if (isset($file_meta['file'])) {
-          $file = array();
-          $file['is_dir'] = FALSE;
-          $file_name_array = explode('/', $file_meta['file']);
-          $file_name = end($file_name_array);
-          $file['name'] = $file_name;
-          $file['path'] = $file_meta['file'];
-          $file['filename'] = substr($file_name, 0, strrpos($file_name, '.'));
-          $file_type_array = explode('.', $file_name);
-          $file['type'] = strtolower(end($file_type_array));
-          // $file['thumb'] = wp_get_attachment_thumb_url($image->ID);
-          if (!empty($file_meta['sizes']) && $file_meta['sizes']['thumbnail']['file']) {
-            $file_pos = strrpos($file_meta['file'], '/');
-            $sub_folder = substr($file_meta['file'], 0, $file_pos); 
-            $file['thumb'] = $upload_dir['baseurl'] . '/' . $sub_folder . '/' . $file_meta['sizes']['thumbnail']['file'];
-          }
-          else {
-            $file['thumb'] = $upload_dir['baseurl'] . '/' . $file_meta['file'];
-          }
-          $file['icon'] = $file['thumb'];
-          if (($valid_types[0] != '*') && (in_array($file['type'], $valid_types) == FALSE)) {
-            continue;
-          }
-          $file_size_kb = (int)(@filesize($parent_dir . '/' . $file_meta['file']) / 1024);
-          if (!$file_size_kb) continue;
-          $file['size'] = $file_size_kb . ' KB';
-          $file['date_modified'] = date('d F Y, H:i', filemtime($parent_dir . '/' . $file_meta['file']));
-          // $image_info = getimagesize(htmlspecialchars_decode($parent_dir . '/' . $file_meta['file'], ENT_COMPAT | ENT_QUOTES));
-          $file['resolution'] = $this->is_img($file['type']) ? $file_meta['width']  . ' x ' . $file_meta['height'] . ' px' : '';
-          $files[] = $file;
-        }
-      }
-      return $files;
-    }
-
-    private function get_sorted_file_names($parent_dir, $sort_by, $sort_order) {
-      $file_names = scandir($parent_dir);
-
-      global $p_dir;
-      global $s_order;
-
-      $p_dir = $parent_dir;
-      $s_order = $sort_order;
-
-      function sort_by_size ($a, $b) {
-        global $p_dir;
-        global $s_order;
-
-        $size_of_a = filesize($p_dir . '/' . $a);
-        $size_of_b = filesize($p_dir . '/' . $b);
-        return $s_order == 'asc' ? $size_of_a > $size_of_b : $size_of_a < $size_of_b;
-      }
-
-      function sort_by_date($a, $b) {
-        global $p_dir;
-        global $s_order;
-
-        $m_time_a = filemtime($p_dir . '/' . $a);
-        $m_time_b = filemtime($p_dir . '/' . $b);
-        return $s_order == 'asc' ? $m_time_a > $m_time_b : $m_time_a < $m_time_b;
-      }
-
-      switch ($sort_by) {
-        case 'name':
-          natcasesort($file_names);
-          if ($sort_order == 'desc') {
-              $file_names = array_reverse($file_names);
-          }
-          break;
-        case 'size':
-          usort($file_names, 'sort_by_size');
-          break;
-        case 'date_modified':
-          usort($file_names, 'sort_by_date');
-          break;
-      }
-      return $file_names;
-    }
-
-    private function is_img($file_type) {
-      switch ($file_type) {
-        case 'jpg':
-        case 'jpeg':
-        case 'png':
-        case 'bmp':
-        case 'gif':
-          return true;
-          break;
-      }
-      return false;
-    }
-
-
-    ////////////////////////////////////////////////////////////////////////////////////////
-    // Listeners                                                                          //
-    ////////////////////////////////////////////////////////////////////////////////////////
+    // Return the escaped value to use it in HTML.
+    return esc_html($value);
+  }
 }

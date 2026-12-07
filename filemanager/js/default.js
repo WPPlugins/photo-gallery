@@ -1,71 +1,136 @@
-/**
- * Author: Rob
- * Date: 4/18/13
- * Time: 3:56 PM
- */
-
-
-////////////////////////////////////////////////////////////////////////////////////////
-// Events                                                                             //
-////////////////////////////////////////////////////////////////////////////////////////
-////////////////////////////////////////////////////////////////////////////////////////
-// Constants                                                                          //
-////////////////////////////////////////////////////////////////////////////////////////
-////////////////////////////////////////////////////////////////////////////////////////
-// Variables                                                                          //
-////////////////////////////////////////////////////////////////////////////////////////
-var keyFileSelected;
-var keyFileSelectedML;
-var filesSelected;
-var filesSelectedML;
+window.page = 1;
+var ajax = true;
 var dragFiles;
 var isUploading;
+var filesSelected;
+var keyFileSelected;
+var all_files_selected = false;
+var params = [];
+var no_selected_files = [];
+var wdb_all_files_filtered = [];
+/* keeping last page of image add action to avoid duplication during the scroll */
+var ajax_request_count = 0;
 
+jQuery(function() {
+	var page = 1;
+  function checking_the_need_of_images(_that) {
+    var explorer = jQuery("#explorer_body");
+    var page_per = explorer.data('page_per');
+    var files_count = explorer.data('files_count');
+    var items_count = jQuery("#explorer_body .explorer_item").length;
+    var scroll_position = _that.scrollTop() + _that.innerHeight();
+    var scroll_Height = _that[0].scrollHeight - 300;
+    /*
+      We get the number of "storage_images", if it is greater than the number of images displayed,
+      we run ajax redirection again until the appropriate number of images is selected
+      (the number of images selected in the displayed images equals the number of "storage_images")
+    */
+    var selected_images_caunt = jQuery('.explorer_item.explorer_item_select').length;
+    var storage_images_count = 0;
+    if ( localStorage.getItem('bwg_selected_images') ) {
+      var storage_images = localStorage.getItem('bwg_selected_images').split(',');
+      storage_images_count = storage_images.length;
+    }
+    if ( ( selected_images_caunt < storage_images_count ) || ( scroll_position >= scroll_Height && items_count == (page_per * page) ) ) {
+      _that.off('scroll');
+      var orderby = jQuery("input[name='sort_by']").val();
+      var order = jQuery("input[name='sort_order']").val();
 
-////////////////////////////////////////////////////////////////////////////////////////
-// Constructor                                                                        //
-////////////////////////////////////////////////////////////////////////////////////////
-////////////////////////////////////////////////////////////////////////////////////////
-// Public Methods                                                                     //
-////////////////////////////////////////////////////////////////////////////////////////
-jQuery(document).ready(function () {
-  filesSelected = [];
-  filesSelectedML = [];
-  dragFiles = [];
+      params['is_search'] = false;
+      params['element'] = explorer;
+      params['search'] = jQuery('#search_by_name .search_by_name').val().toLowerCase();
+      params['page'] = page;
+      params['orderby'] = orderby;
+      params['order'] = order;
+      if ( (page_per * page) < files_count && ajax_request_count !== params['page'] ) {
+        ajax_print_images( params ).then(function() {
+          page++;
+          items_count = jQuery("#explorer_body .explorer_item").length;
+          scroll_position = _that.scrollTop() + _that.innerHeight();
+          scroll_Height = _that[0].scrollHeight - 200;
 
-  //file manager under system messages
-  jQuery("#wrapper").css("top", jQuery("#file_manager_message").css("height"));
-  jQuery(window).resize(function () {
-    jQuery("#container").css("top", jQuery("#file_manager_message").css("height"));
-  });
+          if ( ( selected_images_caunt < storage_images_count ) || ( scroll_position >= scroll_Height && items_count == (page_per * page) ) ) {
+            checking_the_need_of_images(_that)
+          }
+          else {
+            jQuery("#explorer_body_container").scroll(function () {
+              checking_the_need_of_images(_that)
+            });
+          }
+        });
+      }
+    }
+  }
+  checking_the_need_of_images(jQuery("#explorer_body_container"));
+	jQuery("#explorer_body_container").scroll(function () {
+    checking_the_need_of_images(jQuery(this));
+	});
 
-  isUploading = false;
-  jQuery("#uploader").css("display", "none");
-  jQuery("#uploader_progress_bar").css("display", "none");
-  jQuery("#importer").css("display", "none");
+	filesSelected = [];
+	dragFiles = [];
 
-  //decrease explorer header width by scroller width
-  jQuery(".scrollbar_filler").css("width", getScrollBarWidth() + "px");
-  jQuery(document).keydown(function(e) {
-    onKeyDown(e);
-  });
+	jQuery("#wrapper").css("top", jQuery("#file_manager_message").css("height"));
+	jQuery(window).resize(function () {
+		jQuery("#container").css("top", jQuery("#file_manager_message").css("height"));
+	});
+
+	isUploading = false;
+	jQuery("#uploader").css("display", "none");
+	jQuery("#uploader_progress_bar").css("display", "none");
+	jQuery("#importer").css("display", "none");
+
+	//decrease explorer header width by scroller width
+	jQuery(".scrollbar_filler").css("width", getScrollBarWidth() + "px");
+	jQuery(document).keydown(function(e) {
+		onKeyDown(e);
+	});
+
+	jQuery("#search_by_name .search_by_name").on("input", function() { // keyup
+		page = 0;
+		var search_by_name = jQuery(this).val().toLowerCase();
+		var orderby = jQuery("input[name='sort_by']").val();
+		var order = jQuery("input[name='sort_order']").val();
+		var element = jQuery("#explorer_body");
+    var page_per = element.data('page_per');
+    var files_count = element.data('files_count');
+		element.html('');
+		jQuery('html, body').animate({scrollTop:0},0);
+		params['is_search'] = true;
+		params['element'] = element;
+		params['search'] = search_by_name;
+		params['page'] = page;
+		params['orderby'] = orderby;
+		params['order'] = order;
+    if ( (page_per * page) < files_count ) {
+      ajax_print_images(params);
+    }
+	});
 });
 
-
-////////////////////////////////////////////////////////////////////////////////////////
-// Getters & Setters                                                                  //
-////////////////////////////////////////////////////////////////////////////////////////
-////////////////////////////////////////////////////////////////////////////////////////
-// Private Methods                                                                    //
-////////////////////////////////////////////////////////////////////////////////////////
 function getClipboardFiles() {
   return jQuery("form[name=adminForm]").find("input[name=clipboard_file]").val();
 }
 
 function submit(task, sortBy, sortOrder, itemsView, destDir, fileNewName, newDirName, clipboardTask, clipboardFiles, clipboardSrc, clipboardDest) {
-  fileNames = filesSelected.join("**#**");
-  fileNamesML = filesSelectedML.join("**@**");
-  switch (task) {
+  jQuery('#loading_div', window.parent.document).show();
+  var names_array = [];
+  if ( all_files_selected === true ) {
+    for (i in wdb_all_files_filtered) {
+      var index = no_selected_files.indexOf(wdb_all_files_filtered[i]["name"]);
+      if (index < 0) {
+        var all_names = wdb_all_files_filtered[i]["name"];
+        names_array.push(all_names);
+      }
+    }
+    fileNames = names_array.join("**#**");
+  }
+  else {
+    fileNames = filesSelected.join("**#**");
+  }
+  switch ( task ) {
+    case "parsing_items":
+      destDir = dir;
+      break;
     case "rename_item":
       destDir = dir;
       newDirName = "";
@@ -98,7 +163,6 @@ function submit(task, sortBy, sortOrder, itemsView, destDir, fileNewName, newDir
     default:
       task = "";
       break;
-
   }
 
   jQuery("form[name=adminForm]").find("input[name=task]").val(task);
@@ -112,15 +176,11 @@ function submit(task, sortBy, sortOrder, itemsView, destDir, fileNewName, newDir
   if (itemsView != null) {
     jQuery("form[name=adminForm]").find("input[name=items_view]").val(itemsView);
   }
-
   if (destDir != null) {
     jQuery("form[name=adminForm]").find("input[name=dir]").val(destDir);
   }
   if (fileNames != null) {
     jQuery("form[name=adminForm]").find("input[name=file_names]").val(fileNames);
-  }
-  if (fileNamesML != null) {
-    jQuery("form[name=adminForm]").find("input[name=file_namesML]").val(fileNamesML);
   }
   if (fileNewName != null) {
     jQuery("form[name=adminForm]").find("input[name=file_new_name]").val(fileNewName);
@@ -128,7 +188,6 @@ function submit(task, sortBy, sortOrder, itemsView, destDir, fileNewName, newDir
   if (newDirName != null) {
     jQuery("form[name=adminForm]").find("input[name=new_dir_name]").val(newDirName);
   }
-
   if (clipboardTask != null) {
     jQuery("form[name=adminForm]").find("input[name=clipboard_task]").val(clipboardTask);
   }
@@ -156,42 +215,84 @@ function updateFileNames() {
   jQuery("#file_names_span span").html(result);
 }
 
-
-// submit file
 function submitFiles() {
   if (filesSelected.length == 0) {
     return;
   }
+
   var filesValid = [];
-  for (var i = 0; i < filesSelected.length; i++) {
-    var file_object = jQuery('.explorer_item[name="' + filesSelected[i] + '"]');
-    if (jQuery(file_object).attr("isDir") == "false") {
+  if (all_files_selected === true) {
+    for (i in wdb_all_files_filtered) {
       var fileData = [];
-      fileData['name'] = filesSelected[i];
-      fileData['filename'] = jQuery(file_object).attr("filename");
-      fileData['url'] = dir + "/" + filesSelected[i];
-      fileData['reliative_url'] = dirUrl + "/" + filesSelected[i];
-      fileData['thumb_url'] = dir + "/thumb/" + filesSelected[i];
-      fileData['thumb'] = jQuery(file_object).attr("filethumb");
-      fileData['size'] = jQuery(file_object).attr("filesize");
-      fileData['filetype'] = jQuery(file_object).attr("filetype");
-      fileData['date_modified'] = jQuery(file_object).attr("date_modified");
-      fileData['resolution'] = jQuery(file_object).attr("fileresolution");
-      filesValid.push(fileData);
+      if (wdb_all_files_filtered[i]["is_dir"] === '0') {
+        var index = no_selected_files.indexOf(wdb_all_files_filtered[i]["name"]);
+        if ( index < 0 ) {
+          fileData['index'] = i;
+          fileData['name'] = wdb_all_files_filtered[i]["name"];
+          fileData['filename'] = wdb_all_files_filtered[i]["filename"];;
+          fileData['alt'] = wdb_all_files_filtered[i]["alt"];;
+          fileData['url'] = dir + "/" + wdb_all_files_filtered[i]["name"];
+          fileData['reliative_url'] = dirUrl + "/" + wdb_all_files_filtered[i]["name"];
+          fileData['thumb_url'] = dir + "/thumb/" + wdb_all_files_filtered[i]["name"];
+          fileData['thumb'] = wdb_all_files_filtered[i]["thumb"];
+          fileData['size'] = wdb_all_files_filtered[i]["size"];
+          fileData['filetype'] = wdb_all_files_filtered[i]["type"];
+          fileData['date_modified'] = wdb_all_files_filtered[i]["date_modified"];
+          fileData['resolution'] = wdb_all_files_filtered[i]["resolution"];
+          fileData['resolution_thumb'] = wdb_all_files_filtered[i]["resolution_thumb"];
+          fileData['aperture'] = wdb_all_files_filtered[i]["aperture"];
+          fileData['credit'] = wdb_all_files_filtered[i]["credit"];
+          fileData['camera'] =wdb_all_files_filtered[i]["camera"];
+          fileData['caption'] = wdb_all_files_filtered[i]["caption"];
+          fileData['iso'] = wdb_all_files_filtered[i]["iso"];
+          fileData['orientation'] = wdb_all_files_filtered[i]["orientation"];
+          fileData['copyright'] = wdb_all_files_filtered[i]["copyright"];
+          fileData['tags'] = wdb_all_files_filtered[i]["tags"];
+          filesValid.push(fileData);
+        }
+      } else {
+        submit("", null, null, null, dir + DS + jQuery(file_object).attr("name"), null, null, null, null, null, null);
+        return
+      }
+    }
+  }
+  else {
+    for (var i = 0; i < filesSelected.length; i++) {
+      var file_object = jQuery('.explorer_item[name="' + filesSelected[i] + '"]');
+      if ( typeof jQuery(file_object).attr('name') != 'undefined' && typeof jQuery(file_object).attr('isDir') != 'undefined' ) {
+        if ( jQuery(file_object).attr('isDir') == 'false' ) {
+          var fileData = [];
+            fileData['name'] = filesSelected[i];
+            fileData['filename'] = jQuery(file_object).attr("filename");
+            fileData['alt'] = jQuery(file_object).attr("alt");
+            fileData['url'] = dir + "/" + filesSelected[i];
+            fileData['reliative_url'] = dirUrl + "/" + filesSelected[i];
+            fileData['thumb_url'] = dir + "/thumb/" + filesSelected[i];
+            fileData['thumb'] = jQuery(file_object).attr("filethumb");
+            fileData['size'] = jQuery(file_object).attr("filesize");
+            fileData['filetype'] = jQuery(file_object).attr("filetype");
+            fileData['date_modified'] = jQuery(file_object).attr("date_modified");
+            fileData['resolution'] = jQuery(file_object).attr("fileresolution");
+            fileData['resolution_thumb'] = jQuery(file_object).attr("fileresolution_thumb");
+            fileData['aperture'] = jQuery(file_object).attr("fileAperture");
+            fileData['credit'] = jQuery(file_object).attr("fileCredit");
+            fileData['camera'] = jQuery(file_object).attr("fileCamera");
+            fileData['caption'] = jQuery(file_object).attr("fileCaption");
+            fileData['iso'] = jQuery(file_object).attr("fileIso");
+            fileData['orientation'] = jQuery(file_object).attr("fileOrientation");
+            fileData['copyright'] = jQuery(file_object).attr("fileCopyright");
+            fileData['tags'] = jQuery(file_object).attr("fileTags");
+          filesValid.push(fileData);
+        }
+        else {
+          submit('', null, null, null, dir + DS + jQuery(file_object).attr('name'), null, null, null, null, null, null);
+          return;
+        }
+      }
     }
   }
   window.parent[callback](filesValid);
   window.parent.tb_remove();
-}
-
-function importFiles() {
-  if (filesSelectedML.length == 0) {
-    alert("Select at least one file to import.");
-    return;
-  }
-  else {
-    submit("import_items", null, null, null, null, null, null, null, null, null, dir);
-  }
 }
 
 function getScrollBarWidth() {
@@ -230,10 +331,6 @@ function getFileExtension(file) {
   return file.substring(file.lastIndexOf('.') + 1);
 }
 
-
-////////////////////////////////////////////////////////////////////////////////////////
-// Listeners                                                                          //
-////////////////////////////////////////////////////////////////////////////////////////
 //ctrls bar handlers
 function onBtnUpClick(event, obj) {
   var destDir = dir.substring(0, dir.lastIndexOf(DS));
@@ -243,135 +340,157 @@ function onBtnUpClick(event, obj) {
 function onBtnMakeDirClick(event, obj) {
   var newDirName = prompt(messageEnterDirName);
   if ((newDirName) && (newDirName != "")) {
-    submit("make_dir", null, null, null, null, null, newDirName, null, null, null, null);
+    submit("make_dir", null, null, null, null, null, newDirName.replace(/ /g, "_"), null, null, null, null);
   }
 }
 
 function onBtnRenameItemClick(event, obj) {
-  if (filesSelected.length != 0) {
-    var newName = prompt(messageEnterNewName, getFileName(filesSelected[0]));
-    if ((newName != null) && (newName != "")) {
-      submit("rename_item", null, null, null, null, newName, null, null, null, null, null);
-    }
-  }
+	if (filesSelected.length != 0) {
+		var oldName = getFileName(filesSelected[0]);
+		var newName = prompt(messageEnterNewName, oldName);
+		if ((newName != null) && (newName != "")) {
+			newName = newName.replace(/"/g, "").replace(/ /g, "_").replace(/%/g, "");
+			submit("rename_item", null, null, null, null, newName, null, null, null, null, null);
+		}
+	}
 }
 
 function onBtnCopyClick(event, obj) {
-  if (filesSelected.length != 0) {
-    submit("", null, null, null, null, null, null, "copy", filesSelected.join("**#**"), dir, null);
-  }
+	if (filesSelected.length != 0) {
+		var names_list =  filesSelected.join("**#**");
+		var names_array = [];
+		if (all_files_selected === true) {
+			for (i in wdb_all_files_filtered) {
+				var index = no_selected_files.indexOf(wdb_all_files_filtered[i]["name"]);
+				if (index < 0) {
+				  var all_names = wdb_all_files_filtered[i]["name"];
+				  names_array.push(all_names);
+				}
+			}
+			names_list =  names_array.join("**#**");
+		}
+
+		submit("", null, null, null, null, null, null, "copy", names_list, dir, null);
+	}
 }
 
 function onBtnCutClick(event, obj) {
-  if (filesSelected.length != 0) {
-    submit("", null, null, null, null, null, null, "cut", filesSelected.join("**#**"), dir, null);
-  }
+	if (filesSelected.length != 0) {
+		var names_list =  filesSelected.join("**#**");
+		var names_array = [];
+		if (all_files_selected === true) {
+			for (var i in wdb_all_files_filtered) {
+				var index = no_selected_files.indexOf(wdb_all_files_filtered[i]["name"]);
+				if (index < 0) {
+					var all_names = wdb_all_files_filtered[i]["name"];
+					names_array.push(all_names);
+				}
+			}
+			names_list = names_array.join("**#**");
+		}
+		submit("", null, null, null, null, null, null, "cut", names_list, dir, null);
+	}
 }
 
 function onBtnPasteClick(event, obj) {
-  if (getClipboardFiles() != "") {
-    submit("paste_items", null, null, null, null, null, null, null, null, null, dir);
-  }
+	if (getClipboardFiles() != "") {
+		submit("paste_items", null, null, null, null, null, null, null, null, null, dir);
+	}
 }
 
 function onBtnRemoveItemsClick(event, obj) {
-  if ((filesSelected.length != 0) && (confirm(warningRemoveItems) == true)) {
-    submit("remove_items", null, null, null, null, null, null, null, null, null, null);
-  }
+	if ((filesSelected.length != 0) && (confirm(warningRemoveItems) == true)) {
+		submit("remove_items", null, null, null, null, null, null, null, null, null, null);
+	}
+}
+
+function onBtnParsingItemsClick(event, obj) {
+	submit("parsing_items", null, null, null, null, null, null, null, null, null, null);
 }
 
 function onBtnShowUploaderClick(event, obj) {
-  jQuery("#uploader").fadeIn();
+	jQuery(document).trigger("onUploadFilesPressed");
+	jQuery("#uploader").fadeIn();
 }
 
 function onBtnViewThumbsClick(event, obj) {
-  submit("", null, null, "thumbs", null, null, null, null, null, null, null);
+	submit("", null, null, "thumbs", null, null, null, null, null, null, null);
 }
 
 function onBtnViewListClick(event, obj) {
-  submit("", null, null, "list", null, null, null, null, null, null, null);
+	submit("", null, null, "list", null, null, null, null, null, null, null);
 }
 
 function onBtnBackClick(event, obj) {
-  if ((isUploading == false) || (confirm(warningCancelUploads) == true)) {
-    // jQuery("#uploader").fadeOut(function () {
-      submit("", null, null, null, null, null, null, null, null, null, null);
-    // });
-  }
+	if ((isUploading == false) || (confirm(warningCancelUploads) == true)) {
+		submit("", null, null, null, null, null, null, null, null, null, null);
+	}
 }
 
-
-function onPathComponentClick(event, obj, path) {
-  submit("", null, null, null, path, null, null, null, null, null, null);
+function onPathComponentClick(event, obj, key) {
+	var path = '';
+	var pathArr = [];
+	jQuery("#path .path_dir").each( function( i,v ) {
+		path += ( i == 0 ) ? '' : '/' + jQuery(v).text().trim();
+		pathArr[i] = path;
+	});
+	var path = ( pathArr[key] ) ? pathArr[key] : '';
+	submit('display', null, null, null, path, null, null, null, null, null, null);
 }
 
 function onBtnShowImportClick(event, obj) {
-  jQuery("#importer").fadeIn();
+	jQuery("#importer").fadeIn();
 }
 
 function onNameHeaderClick(event, obj) {
-  var newSortOrder = ((sortBy == "name") && (sortOrder == "asc")) ? "desc" : "asc";
-  submit("", "name", newSortOrder, null, null, null, null, null, null, null, null);
+	var newSortOrder = ((sortBy == "name") && (sortOrder == "asc")) ? "desc" : "asc";
+	submit("", "name", newSortOrder, null, null, null, null, null, null, null, null);
 }
 
 function onSizeHeaderClick(event, obj) {
-  var newSortOrder = ((sortBy == "size") && (sortOrder == "asc")) ? "desc" : "asc";
-  submit("", "size", newSortOrder, null, null, null, null, null, null, null, null);
+	var newSortOrder = ((sortBy == "size") && (sortOrder == "asc")) ? "desc" : "asc";
+	submit("", "size", newSortOrder, null, null, null, null, null, null, null, null);
 }
 
 function onDateModifiedHeaderClick(event, obj) {
-  var newSortOrder = ((sortBy == "date_modified") && (sortOrder == "asc")) ? "desc" : "asc";
-  submit("", "date_modified", newSortOrder, null, null, null, null, null, null, null, null);
+	var newSortOrder = ((sortBy == "date_modified") && (sortOrder == "asc")) ? "desc" : "asc";
+	submit("", "date_modified", newSortOrder, null, null, null, null, null, null, null, null);
 }
-
 
 //file handlers
 function onKeyDown(e) {
-  var e = e || window.event;
-  var chCode1 = e.which || e.paramlist_keyCode;
-  if ((e.ctrlKey || e.metaKey) && chCode1 == 65) {
-    jQuery(".explorer_item").addClass("explorer_item_select");
-    jQuery(".importer_item").addClass("importer_item_select");
-    filesSelected = [];
-    filesSelectedML = [];
-    jQuery(".explorer_item").each(function() {
-      var objName = jQuery(this).attr("name");
-      if (filesSelected.indexOf(objName) == -1) {
-        filesSelected.push(objName);
-        keyFileSelected = this;
-      }
-    });
-    jQuery(".importer_item").each(function() {
-      var objName = jQuery(this).attr("path");
-      if (filesSelectedML.indexOf(objName) == -1) {
-        filesSelectedML.push(objName);
-        keyFileSelectedML = this;
-      }
-    });
-    e.preventDefault();
-  }
+	var e = e || window.event;
+	var chCode1 = e.which || e.paramlist_keyCode;
+	if ((e.ctrlKey || e.metaKey) && chCode1 == 65) {
+    onBtnSelectAllClick(dir + DS);
+		e.preventDefault();
+	}
 }
 
 function onFileMOver(event, obj) {
-  jQuery(obj).addClass("explorer_item_hover");
-}
-
-function onFileMOverML(event, obj) {
-  jQuery(obj).addClass("importer_item_hover");
+	jQuery(obj).addClass("explorer_item_hover");
 }
 
 function onFileMOut(event, obj) {
-  jQuery(obj).removeClass("explorer_item_hover");
-}
-
-function onFileMOutML(event, obj) {
-  jQuery(obj).removeClass("importer_item_hover");
+	jQuery(obj).removeClass("explorer_item_hover");
 }
 
 function onFileClick(event, obj) {
+  var isMobile = (/android|webos|iphone|ipad|ipod|blackberry|iemobile|opera mini/i.test(navigator.userAgent.toLowerCase()));
   jQuery(".explorer_item").removeClass("explorer_item_select");
   var objName = jQuery(obj).attr("name");
-  if (event.ctrlKey == true || event.metaKey == true) {
+  if (event.ctrlKey == true || event.metaKey == true || isMobile) {
+    if (all_files_selected === true) {
+      if (filesSelected.indexOf(objName) == -1) {
+        var index = no_selected_files.indexOf(objName);
+        if (index >= 0) {
+          no_selected_files.splice( index, 1 );
+        }
+      }
+      else {
+        no_selected_files.push(objName);
+      }
+    }
     if (filesSelected.indexOf(objName) == -1) {
       filesSelected.push(objName);
       keyFileSelected = obj;
@@ -379,6 +498,7 @@ function onFileClick(event, obj) {
     else {
       filesSelected.splice(filesSelected.indexOf(objName), 1);
       jQuery(obj).removeClass("explorer_item_select");
+      jQuery(obj).removeClass("explorer_item_hover");
     }
   }
   else if (event.shiftKey == true) {
@@ -403,41 +523,6 @@ function onFileClick(event, obj) {
   updateFileNames();
 }
 
-function onFileClickML(event, obj) {
-  jQuery(".importer_item").removeClass("importer_item_select");
-  var objName = jQuery(obj).attr("path");
-  if (event.ctrlKey == true || event.metaKey == true) {
-    if (filesSelectedML.indexOf(objName) == -1) {
-      filesSelectedML.push(objName);
-      keyFileSelectedML = obj;
-    }
-    else {
-      filesSelectedML.splice(filesSelectedML.indexOf(objName), 1);
-      jQuery(obj).removeClass("importer_item_select");
-    }
-  }
-  else if (event.shiftKey == true) {
-    filesSelectedML = [];
-    var explorerItems = jQuery(".importer_item");
-    var curFileIndex = explorerItems.index(jQuery(obj));
-    var keyFileIndex = explorerItems.index(keyFileSelectedML);
-    var startIndex = Math.min(keyFileIndex, curFileIndex);
-    var endIndex = startIndex + Math.abs(curFileIndex - keyFileIndex);
-    for (var i = startIndex; i < endIndex + 1; i++) {
-      filesSelectedML.push(jQuery(explorerItems[i]).attr("path"));
-    }
-  }
-  else {
-    filesSelectedML = [jQuery(obj).attr("path")];
-    keyFileSelectedML = obj;
-  }
-
-  for (var i = 0; i < filesSelectedML.length; i++) {
-    jQuery(".importer_item[path='" + filesSelectedML[i] + "']").addClass("importer_item_select");
-  }
-  updateFileNames();
-}
-
 function onFileDblClick(event, obj) {
   if (jQuery(obj).attr("isDir") == "true") {
     submit("", null, null, null, dir + DS + jQuery(obj).attr("name"), null, null, null, null, null, null);
@@ -448,13 +533,7 @@ function onFileDblClick(event, obj) {
     submitFiles();
   }
 }
-
-function onFileDblClickML(event, obj) {
-  filesSelectedML = [];
-  filesSelectedML.push(jQuery(obj).attr("path"));
-  importFiles();
-}
-
+/*TODO function not used on view! (only file)*/
 function onFileDragStart(event, obj) {
   var objName = jQuery(obj).attr("name");
   if (filesSelected.indexOf(objName) < 0) {
@@ -489,11 +568,11 @@ function onFileDragStart(event, obj) {
   }
   dragFiles = filesSelected;
 }
-
+/*TODO function not used on view! (only folder)*/
 function onFileDragOver(event, obj) {
   event.preventDefault();
 }
-
+/*TODO function not used on view! (only folder)*/
 function onFileDrop(event, obj) {
   var destDirName = jQuery(obj).attr("name");
   if ((dragFiles.length == 0) || (dragFiles.indexOf(destDirName) >= 0)) {
@@ -506,43 +585,136 @@ function onFileDrop(event, obj) {
 }
 
 function onBtnOpenClick(event, obj) {
-  if (jQuery('.explorer_item[name="' + filesSelected[0] + '"]').attr("isDir") == true) {
+  if ( localStorage.getItem('bwg_selected_images') ) {
+    localStorage.removeItem('bwg_selected_images');
+  }
+  jQuery('#add_selectid_img').css('pointer-events', 'none');
+  jQuery('#cancel_add_img').css('pointer-events', 'none');
+  jQuery('#select_all_images').css('pointer-events', 'none');
+  if (jQuery('.explorer_item[name="' + filesSelected[0] + '"]').attr("isDir") == 'true') {
     filesSelected.length = 1;
     submit("", null, null, null, dir + DS + filesSelected[0], null, null, null, null, null, null);
   }
   else {
     submitFiles();
   }
-}
-
-function onBtnImportClick(event, obj) {
-  importFiles();
+  window.parent.bwg_remove_loading_block();
 }
 
 function onBtnCancelClick(event, obj) {
   window.parent.tb_remove();
 }
 
-function onBtnSelectAllClick() {
-  jQuery(".explorer_item").addClass("explorer_item_select");
-  filesSelected = [];
-  jQuery(".explorer_item").each(function() {
-    var objName = jQuery(this).attr("name");
-    if (filesSelected.indexOf(objName) == -1) {
-      filesSelected.push(objName);
-      keyFileSelected = this;
-    }
-  });
+function onBtnSelectAllClick( dir ) {
+	jQuery(".explorer_item").removeClass("explorer_item_select");
+	jQuery(".explorer_item:visible").addClass("explorer_item_select");
+	var search = jQuery('#search_by_name .search_by_name').val();
+	var orderby = jQuery("input[name='sort_by']").val();
+	var order = jQuery("input[name='sort_order']").val();
+	jQuery.ajax({
+		type: "POST",
+		dataType: "json",
+		url: ajax_get_all_select_url,
+		data: {
+			dir,
+			search,
+			order,
+			orderby
+		},
+		success: function (res) {
+			files = res.data;
+			filesSelected = [];
+			jQuery.each(files, function(i, v) {
+				var objName = v.name;
+				if (filesSelected.indexOf(objName) == -1) {
+					filesSelected.push(objName);
+					keyFileSelected = this;
+				}
+			});
+			all_files_selected = true;
+			wdb_all_files_filtered = files;
+		},
+		beforeSend: function() {
+		},
+		complete:function() {
+		}
+	});
 }
 
-function onBtnSelectAllMediLibraryClick() {
-  jQuery(".importer_item").addClass("importer_item_select");
-  filesSelectedML = [];
-  jQuery(".importer_item").each(function() {
-    var objName = jQuery(this).attr("path");
-    if (filesSelectedML.indexOf(objName) == -1) {
-      filesSelectedML.push(objName);
-      keyFileSelectedML = this;
-    }
-  });
+function ajax_print_images( params ) {
+  var element = params['element'];
+  var is_search = params['is_search'];
+  var paged = params['page'];
+  ajax_request_count = paged;
+  var search = params['search'];
+  var orderby = params['orderby'];
+  var order = params['order'];
+  var page_per = element.data('page_per');
+  var found_wrap = jQuery('#explorer_body_container .fm-no-found-wrap');
+  var new_promise = new Promise(function ( resolve, reject ) {
+      jQuery.ajax({
+        type: "POST",
+        dataType: "json",
+        url: ajax_pagination_url,
+        data: {
+          dir,
+          paged,
+          search,
+          order,
+          orderby
+        },
+        success: function ( res ) {
+          if ( is_search ) {
+            jQuery('#loading_div', window.parent.document).hide();
+            element.html('');
+          }
+          if ( res.html ) {
+            element.append(res.html);
+            jQuery('#explorer_body .explorer_item').each(function ( i, that ) {
+              var img = jQuery(that).find('img');
+                  img.attr('scr', jQuery(that).attr('filethumb'));
+            });
+            var remove_local_storage = false;
+            if ( localStorage.getItem('bwg_selected_images') ) {
+              var bwg_selected_images   = localStorage.getItem('bwg_selected_images').split(',');
+              var selected_images_caunt = jQuery('.explorer_item.explorer_item_select').length;
+              if ( page_per <= bwg_selected_images.length && selected_images_caunt <= bwg_selected_images.length ) {
+                var needed_choose_images_count = bwg_selected_images.length - selected_images_caunt;
+                filesSelected = bwg_selected_images;
+                jQuery('.explorer_item:not(.explorer_item_select)').each(function ( i, val ) {
+                  var index = (i + 1);
+                  if ( index <= needed_choose_images_count ) {
+                    if ( bwg_selected_images.includes(jQuery(this).attr('name')) > 0 ) {
+                      jQuery(this).addClass('explorer_item_select');
+                    }
+                  }
+                  if ( index == needed_choose_images_count ) {
+                    remove_local_storage = true;
+                  }
+                });
+                if ( remove_local_storage ) {
+                  localStorage.removeItem('bwg_selected_images');
+                }
+              }
+              if ( remove_local_storage ) {
+                localStorage.removeItem('bwg_selected_images');
+              }
+            }
+            found_wrap.hide();
+          }
+          else if ( search && res.html == '' ) {
+            found_wrap.show();
+          }
+          resolve()
+        },
+        beforeSend: function () {
+          if ( is_search ) {
+            jQuery('#loading_div', window.parent.document).show();
+            element.html('');
+          }
+        },
+        complete: function () {}
+      });
+    });
+  return new_promise;
 }
